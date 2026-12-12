@@ -22,7 +22,7 @@ const { ScanError, normalizeInput } = require('./lib/ssrf');
 
 const PORT = Number(process.env.PORT || 8787);
 const HOST = process.env.HOST || '127.0.0.1';
-const VERSION = '0.1.0';
+const VERSION = '0.1.1';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
 const RATE = { windowMs: 60 * 60 * 1000, max: Number(process.env.SCAN_LIMIT_PER_HOUR || 30) };

@@ -39,12 +39,12 @@
       'checks.honest': 'Honesty', 'checks.honestp': 'Every finding is tagged measured, inferred or not tested. Nothing is compared with other sites and no number is invented.',
       'footer.left': 'Inspect - a real scanner, not a demo.',
       'filter.all': 'All', 'filter.allCats': 'All areas',
-      'report.scanned': 'Scanned', 'report.took': 'took', 'report.http': 'Protocol', 'report.weight': 'HTML weight', 'report.redirects': 'Redirects',
+      'report.scanned': 'Scanned', 'report.took': 'took', 'report.http': 'HTTP version', 'report.weight': 'HTML weight', 'report.redirects': 'Redirects',
       'report.issues': 'open issues', 'report.penalty': 'points deducted', 'report.why': 'Why it matters', 'report.what': 'What to do',
       'report.evidence': 'What we saw', 'report.basis': 'Basis',
       'report.empty': 'No findings in this filter.',
       'report.math': 'Score = 100 minus the deductions below. Nothing is normalised or compared with another site.',
-      'report.tls': 'Certificate valid to', 'report.noTls': 'no certificate (not HTTPS)',
+      'report.tls': 'Certificate valid to', 'report.noTls': 'no certificate, page is not HTTPS', 'report.tlsNotRead': 'certificate not read on this scan', 'report.tlsVer': 'TLS',
       'report.links': 'Links tested', 'report.linksFailed': 'failed', 'report.assets': 'Assets sampled',
       'method.measured': 'Measured', 'method.measuredP': 'read from a real response, certificate or DNS answer during this scan.',
       'method.inferred': 'Inferred', 'method.inferredP': 'derived from the HTML the server returned, not observed in a browser.',
@@ -93,12 +93,12 @@
       'checks.honest': 'الصدق', 'checks.honestp': 'كل ملاحظة معلّمة: مقاسة أو مستنتجة أو غير مفحوصة. لا مقارنة بمواقع أخرى ولا رقم مختلق.',
       'footer.left': 'Inspect - فاحص حقيقي وليس عرضًا تجريبيًا.',
       'filter.all': 'الكل', 'filter.allCats': 'كل المحاور',
-      'report.scanned': 'تاريخ الفحص', 'report.took': 'استغرق', 'report.http': 'البروتوكول', 'report.weight': 'حجم HTML', 'report.redirects': 'التحويلات',
+      'report.scanned': 'تاريخ الفحص', 'report.took': 'استغرق', 'report.http': 'إصدار HTTP', 'report.weight': 'حجم HTML', 'report.redirects': 'التحويلات',
       'report.issues': 'مشكلة قائمة', 'report.penalty': 'نقطة مخصومة', 'report.why': 'لماذا يهم', 'report.what': 'ما يجب عمله',
       'report.evidence': 'ما وجدناه', 'report.basis': 'الأساس',
       'report.empty': 'لا توجد ملاحظات في هذا التصنيف.',
       'report.math': 'النتيجة = 100 ناقص الخصومات أدناه. بدون معايرة ولا مقارنة بموقع آخر.',
-      'report.tls': 'الشهادة صالحة حتى', 'report.noTls': 'لا شهادة (بدون HTTPS)',
+      'report.tls': 'الشهادة صالحة حتى', 'report.noTls': 'لا شهادة، الصفحة ليست HTTPS', 'report.tlsNotRead': 'لم تُقرأ الشهادة في هذا الفحص', 'report.tlsVer': 'TLS',
       'report.links': 'روابط مفحوصة', 'report.linksFailed': 'فشلت', 'report.assets': 'أصول معاينة',
       'method.measured': 'مقاس', 'method.measuredP': 'مقروء من رد حقيقي أو شهادة أو إجابة DNS أثناء هذا الفحص.',
       'method.inferred': 'مستنتج', 'method.inferredP': 'مستنتج من HTML الذي أعاده الخادم، ولم يُلاحظ في متصفح.',
@@ -235,12 +235,20 @@
 
   function renderReport(r) {
     const lang = state.lang;
-    $('rhUrl').textContent = r.finalUrl;
-    const tls = r.tls && r.tls.validTo ? t('report.tls') + ' ' + new Date(r.tls.validTo).toLocaleDateString(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB') : t('report.noTls');
+    // The URL is Latin text inside a page that may be RTL: isolated so an Arabic report
+    // does not reorder it into "/https://..." on screen.
+    $('rhUrl').innerHTML = '<bdi dir="ltr">' + escapeHtml(r.finalUrl) + '</bdi>';
+    // Three states, never two: a certificate we read, a certificate we could not read on an
+    // https page (a gap in this scan, said plainly), and a page that is not https at all.
+    const isHttps = String(r.finalUrl || '').toLowerCase().startsWith('https://');
+    const tls = r.tls && r.tls.validTo
+      ? t('report.tls') + ' ' + new Date(r.tls.validTo).toLocaleDateString(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB')
+      : (isHttps ? t('report.tlsNotRead') : t('report.noTls'));
     $('rhMeta').innerHTML = [
       t('report.scanned') + ': ' + new Date(r.scannedAt).toLocaleString(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB'),
       t('report.took') + ' ' + (r.durationMs / 1000).toFixed(1) + 's',
       t('report.http') + ': ' + (r.httpVersion || '?'),
+      r.tls && r.tls.protocol ? t('report.tlsVer') + ': ' + String(r.tls.protocol).replace(/^TLSv/, '') : null,
       t('report.weight') + ': ' + Math.round(r.bytes / 1024) + ' KB',
       r.redirects && r.redirects.length ? t('report.redirects') + ': ' + r.redirects.length : null,
       tls
@@ -306,7 +314,7 @@
     const dateStr = new Date(r.scannedAt).toLocaleString(lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB');
     $('printCover').innerHTML =
       '<div class="pcTop">' + (by ? '<span class="pcBrand">' + escapeHtml(by) + '</span>' : '<span></span>') +
-      '<span class="pcTool">Inspect v0.1.0 · server-side scan · no browser</span></div>' +
+      '<span class="pcTool">Inspect v0.1.1 · server-side scan · no browser</span></div>' +
       '<h1>' + t('print.report') + '</h1>' +
       '<div class="pcMeta">' +
       '<span><b>' + escapeHtml(r.finalUrl) + '</b></span>' +

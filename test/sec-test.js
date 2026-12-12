@@ -184,6 +184,107 @@ async function postScan(port, url) {
     record('limits', 'scan reports its own deadline/skip counters', !!r.report && r.report.linkCheck !== undefined && r.report.assets !== undefined, JSON.stringify(r.report && { links: r.report.linkCheck.checked, skipped: r.report.linkCheck.skipped, assets: r.report.assets.sampled }));
   } finally { heavy.child.kill(); }
 
+  console.log('\n=== 7. TLS facts are captured, not invented ===');
+  // The live host returned an https page whose certificate we never read, and the report
+  // said "no certificate (not HTTPS)". These checks pin the two rules that fix broke:
+  // read the certificate at the handshake, and never print a failed check as a site fact.
+  const { securityChecks, notTestedChecks } = require('../lib/checks-net');
+  const { parse } = require('../lib/parse');
+  const { normalizeInput } = require('../lib/ssrf');
+
+  const CERT = { valid_to: 'Feb 26 23:45:44 2027 GMT', valid_from: 'Nov 28 23:45:45 2026 GMT', subject: { CN: 'example.com' }, issuer: { O: "Let's Encrypt" } };
+
+  function stubNet(script) {
+    const httpMod = require('http');
+    const httpsMod = require('https');
+    const realHttp = httpMod.request, realHttps = httpsMod.request;
+    let i = 0;
+    const make = () => function (options, cb) {
+      const { EventEmitter } = require('events');
+      const spec = script[Math.min(i, script.length - 1)];
+      i++;
+      const req = new EventEmitter();
+      req.setTimeout = () => {};
+      req.destroy = () => {};
+      req.end = () => setImmediate(() => {
+        const socket = new EventEmitter();
+        let afterHandshake = false;
+        socket.remoteAddress = '93.184.216.34';
+        socket.getProtocol = () => (spec.tls === false ? null : 'TLSv1.3');
+        socket.getCipher = () => (spec.tls === false ? null : { name: 'TLS_AES_128_GCM_SHA256' });
+        socket.alpnProtocol = null;
+        socket.getPeerCertificate = () => (spec.certOnlyAtHandshake && afterHandshake ? {} : (spec.cert || {}));
+        req.emit('socket', socket);
+        socket.emit('connect');
+        if (spec.tls !== false) { socket.emit('secureConnect'); afterHandshake = true; }
+        const res = new EventEmitter();
+        res.statusCode = spec.status;
+        res.headers = spec.headers || {};
+        res.httpVersion = '1.1';
+        res.socket = socket;
+        res.complete = true;
+        cb(res);
+        setImmediate(() => { res.emit('data', Buffer.from(spec.body || '')); res.emit('end'); });
+      });
+      return req;
+    };
+    httpMod.request = make();
+    httpsMod.request = make();
+    return () => { httpMod.request = realHttp; httpsMod.request = realHttps; };
+  }
+
+  // 7a. the certificate is only readable at the handshake - exactly the live failure
+  let restore = stubNet([{ status: 200, headers: { 'content-type': 'text/html' }, body: '<html><head><title>t</title></head><body><h1>hi</h1></body></html>', certOnlyAtHandshake: true, cert: CERT }]);
+  try {
+    const res = await safeGet('https://example.com/', { timeout: 5000 });
+    record('tls', 'certificate read at the handshake survives a socket that forgets it', !!(res.socket && res.socket.cert && res.socket.cert.validTo), res.socket ? ('validTo=' + (res.socket.cert && res.socket.cert.validTo) + ' source=' + res.socket.certSource) : 'no socket');
+  } catch (e) {
+    record('tls', 'certificate read at the handshake survives a socket that forgets it', false, e.code || e.message);
+  } finally { restore(); }
+
+  // 7b. certificate genuinely unreadable: a gap, not a finding about the site
+  restore = stubNet([{ status: 200, headers: { 'content-type': 'text/html' }, body: '<html><body><h1>hi</h1></body></html>', cert: {} }]);
+  let unread = null;
+  try {
+    const res = await safeGet('https://example.com/', { timeout: 5000 });
+    unread = res.socket ? res.socket.cert : null;
+    record('tls', 'an unreadable certificate stays null instead of being guessed', unread === null, 'cert=' + JSON.stringify(unread));
+  } catch (e) {
+    record('tls', 'an unreadable certificate stays null instead of being guessed', false, e.code || e.message);
+  } finally { restore(); }
+
+  const mkCtx = (finalUrl, tls) => ({
+    page: { finalUrl, headers: {}, redirects: [], tls, status: 200, bytes: 0, truncated: false, httpVersion: '1.1', timings: {} },
+    doc: parse('<html><head><title>t</title></head><body><h1>hi</h1></body></html>', finalUrl),
+    html: '', robots: {}, sitemap: {}, resources: {}, linkProbes: [], report: { host: 'example.com' }
+  });
+  const secFindings = (ctx) => securityChecks(ctx).map(f => f.id);
+  const ntFindings = (ctx) => notTestedChecks(ctx).map(f => f.id);
+  const tlsPartial = { protocol: 'TLSv1.3', cipher: 'TLS_AES_128_GCM_SHA256', alpn: null, certSource: null };
+  record('tls', 'an https page never gets a "no HTTPS" finding', secFindings(mkCtx('https://example.com/', tlsPartial)).indexOf('sec.https') === -1, 'security findings: ' + secFindings(mkCtx('https://example.com/', tlsPartial)).join(','));
+  record('tls', 'an unread certificate is reported as not tested', ntFindings(mkCtx('https://example.com/', tlsPartial)).indexOf('nt.tls') !== -1, 'limits: ' + ntFindings(mkCtx('https://example.com/', tlsPartial)).join(','));
+  record('tls', 'a read certificate adds no not-tested entry', ntFindings(mkCtx('https://example.com/', Object.assign({ validTo: CERT.valid_to }, tlsPartial))).indexOf('nt.tls') === -1, 'limits: ' + ntFindings(mkCtx('https://example.com/', Object.assign({ validTo: CERT.valid_to }, tlsPartial))).join(','));
+  record('tls', 'a plain http page still gets the "no HTTPS" finding', secFindings(mkCtx('http://example.com/', null)).indexOf('sec.https') !== -1, 'security findings: ' + secFindings(mkCtx('http://example.com/', null)).join(','));
+
+  // 7c. the scanner never downgrades by itself, and a site that does is reported as such
+  record('tls', 'an address without a scheme defaults to https', normalizeInput('example.com').protocol === 'https:', normalizeInput('example.com').protocol);
+  record('tls', 'an https address keeps its scheme', normalizeInput('https://example.com/').protocol === 'https:', normalizeInput('https://example.com/').protocol);
+  restore = stubNet([
+    { status: 301, headers: { location: 'http://example.com/' }, cert: CERT },
+    { status: 200, headers: { 'content-type': 'text/html' }, body: '<html><body><h1>hi</h1></body></html>', tls: false }
+  ]);
+  try {
+    const res = await safeGet('https://example.com/', { timeout: 5000 });
+    const down = (res.redirects || []).some(r => /^https:/i.test(r.from) && /^http:/i.test(r.to));
+    record('tls', 'a downgrade is recorded in the redirect chain, not hidden', down && res.finalUrl.startsWith('http://'), res.redirects.map(r => r.from + '->' + r.to).join(' '));
+    const ctx = mkCtx(res.finalUrl, null);
+    ctx.page.redirects = res.redirects;
+    const f = securityChecks(ctx).find(x => x.id === 'sec.https');
+    record('tls', 'a downgrade finding names the hop that downgraded', !!f && /redirected to plain http/i.test(f.evidence.en), f ? f.evidence.en.slice(0, 90) : 'no sec.https finding');
+  } catch (e) {
+    record('tls', 'a downgrade is recorded in the redirect chain, not hidden', false, e.code || e.message);
+  } finally { restore(); }
+
   const failed = results.filter(r => !r.ok);
   console.log('\n=== SUMMARY ===');
   console.log(results.length + ' checks, ' + failed.length + ' failed');

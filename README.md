@@ -124,15 +124,16 @@ Run `node test/sec-test.js` - it starts its own servers and attacks them. Last r
 | Request budget across hops | one shared counter for the whole scan (`SCAN_MAX_REQUESTS`, 40 default) spent by every request including each redirect hop | a 1-request budget refuses the second hop; a heavy scan uses 22/40 |
 | Logs | only a 10-character hash of the hostname is logged, never the URL or path | `host:95d263f76e status=200 score=75 requests=21/40` |
 | Private preview | `WIT_ALLOWLIST` restricts scanning to named domains (subdomains included); the interface shows a banner and refuses others in both languages | 403 + localized message |
+| A certificate we could not read | TLS facts (protocol, cipher, certificate) are captured at the handshake, not read off the response socket afterwards. If they still cannot be read on an https page, the report says "certificate not read on this scan" and lists it under what the scan could not check; it never prints "no certificate" | a stubbed socket that only hands back its certificate at the handshake still reports the expiry; a live scan of an https site shows `Certificate valid to 27/02/2027` |
+| A check that fails becoming a claim about the site | https/http is decided from the final URL only; an https address that redirects down to http is reported as a critical finding that names the hop, and a plain-http page is the only thing that can produce "no certificate" | `sec.https` fires for `http://example.com` and never for an https page, including one whose certificate could not be read |
 
 **Missing, and the smallest change that closes it**
 
 1. **Rate limiting is per-IP in memory.** Behind a proxy every request shares one IP, so the quota becomes global; a restart clears it. Smallest fix: trust `X-Forwarded-For` only from a known proxy, and move the counter to a shared store (Redis or the host's KV). **Needs a hosting decision.**
-2. **Rate limit is per-IP in memory** (see 1) - the shared budget and log hashing are already done.
-3. **No authentication in front of the endpoint.** Anyone who finds it can spend its CPU. Smallest fix: a reverse proxy with basic auth or a signed link, or a Cloudflare Access rule. **Needs a hosting decision.**
-4. **TLS and DNS policy is per-host**: there is no allow/deny list of third-party services, so a scan can reach any public host on 80/443. Smallest fix before a wide launch: a robots check on the main page and a published takedown contact.
-5. **The scanner can still reach any public host on 80/443**, including third-party admin panels. Inherent to a public scanner; mitigations are the rate limit, the honest user agent and robots.txt respect for link sampling. A public launch should also check robots.txt for the main page and publish a takedown contact.
-6. **`probe()` reads the body of every link it checks** (capped at 64 KB). A HEAD-then-GET fallback would halve the traffic; politeness, not security.
+2. **No authentication in front of the endpoint.** Anyone who finds it can spend its CPU. Smallest fix: a reverse proxy with basic auth or a signed link, or a Cloudflare Access rule. **Needs a hosting decision.**
+3. **TLS and DNS policy is per-host**: there is no allow/deny list of third-party services, so a scan can reach any public host on 80/443. Smallest fix before a wide launch: a robots check on the main page and a published takedown contact.
+4. **The scanner can still reach any public host on 80/443**, including third-party admin panels. Inherent to a public scanner; mitigations are the rate limit, the honest user agent and robots.txt respect for link sampling. A public launch should also check robots.txt for the main page and publish a takedown contact.
+5. **`probe()` reads the body of every link it checks** (capped at 64 KB). A HEAD-then-GET fallback would halve the traffic; politeness, not security.
 
 ## 7. API
 

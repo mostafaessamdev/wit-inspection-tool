@@ -1,0 +1,25 @@
+const puppeteer = require('/downloads/build/node_modules/puppeteer-core');
+const CHROME = '/downloads/chrome/chrome/linux-159.0.8154.59/chrome-linux64/chrome';
+const url = process.argv[2] || 'lapetiteboulange.com';
+const name = process.argv[3] || 'bakery';
+(async () => {
+  const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'], defaultViewport: { width: 390, height: 844, isMobile: true, hasTouch: true, deviceScaleFactor: 2 } });
+  const page = await browser.newPage();
+  page.on('pageerror', e => console.log('PAGEERROR', e.message));
+  await page.goto('http://127.0.0.1:8787', { waitUntil: 'load' });
+  await page.evaluate(() => document.getElementById('langToggle').click());
+  await new Promise(r => setTimeout(r, 300));
+  console.log('dir before scan:', await page.evaluate(() => document.documentElement.dir));
+  await page.type('#urlInput', url);
+  await page.click('#scanBtn');
+  await page.waitForFunction(() => !document.getElementById('report').hidden, { timeout: 90000, polling: 250 });
+  await new Promise(r => setTimeout(r, 500));
+  console.log('dir after scan:', await page.evaluate(() => document.documentElement.dir), 'lang:', await page.evaluate(() => document.documentElement.lang));
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: '/downloads/wit/test/shots/' + name + '-phone-ar-top.png' });
+  await page.evaluate(() => window.scrollTo(0, 620));
+  await page.screenshot({ path: '/downloads/wit/test/shots/' + name + '-phone-ar-report.png' });
+  await page.screenshot({ path: '/downloads/wit/test/shots/' + name + '-phone-ar-full.png', fullPage: true });
+  await browser.close();
+  console.log('phone shots done');
+})().catch(e => { console.error('ERR', e.message); process.exit(1); });

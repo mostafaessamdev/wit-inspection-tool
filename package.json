@@ -1,0 +1,8 @@
+{
+  "name": "wit-inspection-tool",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Website Inspection Tool - server-side site scanner with Arabic reports",
+  "engines": { "node": ">=18" },
+  "scripts": { "start": "node server.js" }
+}

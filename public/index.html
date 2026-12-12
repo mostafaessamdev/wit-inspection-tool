@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inspect - website inspection reports</title>
+<meta name="description" content="Enter a URL. Get a real scan of performance, technical SEO, broken links, security exposure and UX, with a transparent score and fix steps in English and Arabic.">
+<link rel="stylesheet" href="app.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234338ca'/%3E%3Ccircle cx='15' cy='15' r='6' fill='none' stroke='white' stroke-width='2.5'/%3E%3Cpath d='M19.5 19.5L24 24' stroke='white' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
+</head>
+<body>
+
+<div id="previewBanner" class="previewBanner" hidden></div>
+
+<header class="site-header">
+  <div class="wrap bar">
+    <a class="brand" href="#" id="brandLink">
+      <span class="mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6"></circle><path d="M15.5 15.5L20 20"></path></svg>
+      </span>
+      <span class="brandName">Inspect</span>
+    </a>
+    <nav class="topNav">
+      <a href="#how" data-i18n="nav.how">How it works</a>
+      <a href="#checks" data-i18n="nav.checks">What we check</a>
+      <a href="#limits" data-i18n="nav.limits">Limits</a>
+      <button class="langToggle" id="langToggle" type="button" aria-label="Switch language">العربية</button>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero wrap" id="hero">
+    <div class="heroText">
+      <p class="eyebrow" data-i18n="hero.eyebrow">Real scan, not a mock report</p>
+      <h1 data-i18n="hero.title">Find out what is actually wrong with a website.</h1>
+      <p class="sub" data-i18n="hero.sub">Enter a URL. We fetch the page the way a browser does, measure what a server can measure, and show you the problems that matter with the exact fix for each one.</p>
+
+      <form id="scanForm" class="scanForm" novalidate>
+        <label class="sr-only" for="urlInput" data-i18n="hero.inputLabel">Website address</label>
+        <div class="field">
+          <span class="proto" aria-hidden="true">https://</span>
+          <input id="urlInput" name="url" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="yourclient.com" aria-describedby="urlHelp">
+          <button id="scanBtn" type="submit"><span data-i18n="hero.cta">Scan the page</span></button>
+        </div>
+        <p class="hint" id="urlHelp" data-i18n="hero.hint">Public pages only. No login, no account, nothing stored after you close the tab.</p>
+      </form>
+
+      <div class="samples">
+        <span data-i18n="hero.try">Try:</span>
+        <button class="chip" data-sample="https://example.com">example.com</button>
+        <button class="chip" data-sample="https://www.gov.uk">gov.uk</button>
+        <button class="chip" data-sample="https://lapetiteboulange.com">lapetiteboulange.com</button>
+        <button class="chip" data-sample="https://www.bbc.com/news">bbc.com/news</button>
+      </div>
+    </div>
+
+    <aside class="heroCard" aria-hidden="true">
+      <div class="mockTop"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span class="mockUrl">yourclient.com</span></div>
+      <div class="mockBody">
+        <div class="mockScore"><b>72</b><span data-i18n="hero.mockOutOf">/ 100</span></div>
+        <ul class="mockList">
+          <li><span class="pill crit" data-i18n="sev.critical">Critical</span> <span data-i18n="hero.mock1">robots.txt blocks every crawler</span></li>
+          <li><span class="pill high" data-i18n="sev.high">High</span> <span data-i18n="hero.mock2">4 scripts in the head block the page</span></li>
+          <li><span class="pill med" data-i18n="sev.medium">Medium</span> <span data-i18n="hero.mock3">12 images have no alt text</span></li>
+        </ul>
+        <div class="mockFoot" data-i18n="hero.mockFoot">Every line traced to a real measurement</div>
+      </div>
+    </aside>
+  </section>
+
+  <section class="progressWrap wrap" id="progress" hidden>
+    <div class="progressCard">
+      <div class="progressHead">
+        <div>
+          <div class="progressTitle" id="progressTitle" data-i18n="progress.title">Scanning the page</div>
+          <div class="progressUrl" id="progressUrl"></div>
+        </div>
+        <div class="progressPct" id="progressPct">0%</div>
+      </div>
+      <div class="bar"><i id="progressBar"></i></div>
+      <ol class="stageList" id="stageList"></ol>
+      <p class="hint" data-i18n="progress.hint">Each step below is a real request. Nothing is animated for effect.</p>
+    </div>
+  </section>
+
+  <section class="wrap" id="errorBox" hidden>
+    <div class="errorCard">
+      <h2 id="errTitle" data-i18n="err.title">That page could not be scanned</h2>
+      <p id="errMsg"></p>
+      <p class="hint" id="errHint"></p>
+      <button class="btn ghost" type="button" id="errRetry" data-i18n="err.retry">Try another address</button>
+    </div>
+  </section>
+
+  <section class="wrap reportWrap" id="report" hidden>
+    <div class="prepareBar" id="prepareBar">
+      <div class="pbText">
+        <b data-i18n="prepare.title">Put your name on it</b>
+        <span data-i18n="prepare.sub">These two fields only change the printed PDF. Nothing is stored.</span>
+      </div>
+      <label><span data-i18n="prepare.by">Your name or studio</span>
+        <input id="preparedBy" type="text" autocomplete="off" placeholder="Mostafa Essam">
+      </label>
+      <label><span data-i18n="prepare.for">Client name (optional)</span>
+        <input id="clientName" type="text" autocomplete="off" placeholder="El Nasr Carpentry">
+      </label>
+    </div>
+
+    <div id="printCover" class="printOnly"></div>
+
+    <div class="reportHead">
+      <div class="rhMain">
+        <div class="rhLabel" data-i18n="report.title">Inspection report</div>
+        <h2 id="rhUrl" class="rhUrl"></h2>
+        <div class="rhMeta" id="rhMeta"></div>
+      </div>
+      <div class="rhScore">
+        <div class="dial" id="dial">
+          <svg viewBox="0 0 120 120" width="120" height="120" aria-hidden="true">
+            <circle cx="60" cy="60" r="52" fill="none" stroke="var(--track)" stroke-width="10"></circle>
+            <circle id="dialArc" cx="60" cy="60" r="52" fill="none" stroke="var(--accent)" stroke-width="10" stroke-linecap="round" stroke-dasharray="0 327"></circle>
+          </svg>
+          <div class="dialVal"><bdi dir="ltr"><b id="scoreVal">0</b><span data-i18n="report.outOf">/ 100</span></bdi></div>
+        </div>
+        <div class="rhActions">
+          <button class="btn primary" type="button" id="printBtn" data-i18n="report.pdf">Download PDF</button>
+          <button class="btn ghost" type="button" id="newScan" data-i18n="report.again">Scan another page</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="counts" id="counts"></div>
+
+    <div class="catGrid" id="catGrid"></div>
+
+    <div class="toolbarRow">
+      <div class="filters" id="filters"></div>
+      <div class="catFilters" id="catFilters"></div>
+    </div>
+
+    <div id="findings" class="findings"></div>
+
+    <section class="limitsBlock" id="limits">
+      <h3 data-i18n="limits.title">What this scan could not check</h3>
+      <p class="lead" data-i18n="limits.lead">A server-side scan sees the HTML, the headers, the certificate and the links. It does not run a browser. These limits are printed here on purpose, not hidden in a footnote.</p>
+      <div class="limitGrid" id="limitGrid"></div>
+    </section>
+
+    <section class="methodBlock">
+      <h3 data-i18n="method.title">How the score is calculated</h3>
+      <p id="methodFormula" class="lead"></p>
+      <div class="methodGrid" id="methodGrid"></div>
+    </section>
+  </section>
+
+  <section class="wrap section" id="how">
+    <h2 data-i18n="how.title">How it works</h2>
+    <div class="steps">
+      <div class="step"><span class="num">1</span><h3 data-i18n="how.s1t">You paste a URL</h3><p data-i18n="how.s1p">Only public http and https addresses. Internal networks, localhost and private IPs are refused before any request is made.</p></div>
+      <div class="step"><span class="num">2</span><h3 data-i18n="how.s2t">The server scans it</h3><p data-i18n="how.s2p">It fetches the page, reads the headers and certificate, measures the timing, samples the assets and tests a set of links. Real requests, real answers.</p></div>
+      <div class="step"><span class="num">3</span><h3 data-i18n="how.s3t">You get the report</h3><p data-i18n="how.s3p">Problems ordered by severity, each with what we saw, why it matters and how to fix it. In English or Arabic, ready to print as PDF.</p></div>
+    </div>
+  </section>
+
+  <section class="wrap section" id="checks">
+    <h2 data-i18n="checks.title">What one scan looks at</h2>
+    <div class="checkGrid">
+      <div class="checkCard"><h3 data-i18n="checks.perf">Performance</h3><p data-i18n="checks.perfp">Time to first byte, HTML weight, compression, HTTP version, redirect chains, render-blocking files, and the weight of a sample of assets.</p></div>
+      <div class="checkCard"><h3 data-i18n="checks.seo">Technical SEO</h3><p data-i18n="checks.seop">Title, description, headings, canonical, robots meta, language, viewport, Open Graph, structured data, robots.txt and sitemap.</p></div>
+      <div class="checkCard"><h3 data-i18n="checks.links">Links</h3><p data-i18n="checks.linksp">A sample of internal and external links is actually requested, and every failure is listed with the status code.</p></div>
+      <div class="checkCard"><h3 data-i18n="checks.sec">Security exposure</h3><p data-i18n="checks.secp">HTTPS, HSTS, CSP, frame protection, MIME sniffing, referrer policy, cookie flags, TLS version and certificate expiry, mixed content.</p></div>
+      <div class="checkCard"><h3 data-i18n="checks.ux">UX and accessibility</h3><p data-i18n="checks.uxp">Viewport and zoom rules, image alt text and dimensions, form labels, landmarks, small inline text.</p></div>
+      <div class="checkCard"><h3 data-i18n="checks.honest">Honesty</h3><p data-i18n="checks.honestp">Every finding is tagged measured, inferred or not tested. Nothing is compared with other sites and no number is invented.</p></div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap foot">
+    <span data-i18n="footer.left">Inspect - a real scanner, not a demo.</span>
+    <span id="footVersion"></span>
+  </div>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>

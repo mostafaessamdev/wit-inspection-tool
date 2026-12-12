@@ -242,6 +242,18 @@ async function postScan(port, url) {
     record('tls', 'certificate read at the handshake survives a socket that forgets it', false, e.code || e.message);
   } finally { restore(); }
 
+  // 7a2. the same host twice in one process: a resumed TLS handshake does not re-send the
+  // certificate, which is how the second scan of a site lost it while the first was fine.
+  try {
+    const first = await safeGet('https://mostafaessamdev.github.io/waraqa/', { timeout: 12000 });
+    const second = await safeGet('https://mostafaessamdev.github.io/waraqa/', { timeout: 12000 });
+    const ok = !!(first.socket && first.socket.cert && first.socket.cert.validTo && second.socket && second.socket.cert && second.socket.cert.validTo);
+    record('tls', 'a repeat request to the same host still reads the certificate', ok,
+      'first=' + (first.socket && first.socket.certSource) + ' second=' + (second.socket && second.socket.certSource) + ' validTo=' + (second.socket && second.socket.cert && second.socket.cert.validTo));
+  } catch (e) {
+    record('tls', 'a repeat request to the same host still reads the certificate', false, e.code || e.message);
+  }
+
   // 7b. certificate genuinely unreadable: a gap, not a finding about the site
   restore = stubNet([{ status: 200, headers: { 'content-type': 'text/html' }, body: '<html><body><h1>hi</h1></body></html>', cert: {} }]);
   let unread = null;
@@ -284,6 +296,24 @@ async function postScan(port, url) {
   } catch (e) {
     record('tls', 'a downgrade is recorded in the redirect chain, not hidden', false, e.code || e.message);
   } finally { restore(); }
+
+  console.log('\n=== 8. the score is computed per scan, not carried over ===');
+  const { scan } = require('../lib/scanner');
+  const sumW = (r) => r.findings.reduce((a, f) => a + f.weight, 0);
+  const sumCat = (r) => Object.values(r.scores.categories).reduce((a, c) => a + c.penalty, 0);
+  try {
+    const a = await scan('https://example.com/', () => {});
+    const b = await scan('https://mostafaessamdev.github.io/waraqa/', () => {});
+    const a2 = await scan('https://example.com/', () => {});
+    record('score', 'the total is 100 minus the deductions', a.scores.overall === Math.max(0, 100 - a.scores.penalty), a.scores.overall + ' = 100 - ' + a.scores.penalty);
+    record('score', 'every point deducted is a finding weight', sumW(a) === a.scores.penalty, 'weights ' + sumW(a) + ' vs penalty ' + a.scores.penalty);
+    record('score', 'category deductions add up to the total deduction', sumCat(a) === a.scores.penalty, 'categories ' + sumCat(a) + ' vs penalty ' + a.scores.penalty);
+    record('score', 'each category is its own 100 minus its own deductions', Object.values(a.scores.categories).every(c => c.score === Math.max(0, 100 - c.penalty)), Object.values(a.scores.categories).map(c => c.id + '=' + c.score).join(' '));
+    record('score', 'two different pages get two different totals', a.scores.overall !== b.scores.overall, 'example.com ' + a.scores.overall + ' vs github.io ' + b.scores.overall);
+    record('score', 'a later scan recomputes instead of reusing the last one', a2.scores.overall === a.scores.overall && b.scores.overall !== a.scores.overall, 'repeat ' + a2.scores.overall + ' after ' + b.scores.overall);
+  } catch (e) {
+    record('score', 'score checks ran', false, e.code || e.message);
+  }
 
   const failed = results.filter(r => !r.ok);
   console.log('\n=== SUMMARY ===');

@@ -38,19 +38,28 @@ budget refuses the second hop, a heavy scan uses 22/40), logs keep only a 10-cha
 the URL, and TLS facts are captured at the handshake so a closed socket can no longer turn an unread
 certificate into a "no certificate" finding. 51 checks pass.
 
-## Fixed 12 Dec 11:43 - the false "no certificate"
+## Fixed 12 Dec 11:45 - the false "no certificate"
 The live deploy reported an https GitHub Pages site as "no certificate (not HTTPS)" with "protocol 1.1".
-Cause: the certificate was read off the response socket after the body arrived, and on that host the
-socket had already closed, so `getPeerCertificate()` returned nothing. The engine then had no TLS data
-and the interface's fallback text claimed there was no certificate. "Protocol 1.1" was the HTTP version,
-labelled "Protocol", which reads like TLS 1.1 on an https page.
-Now: protocol, cipher and certificate are captured on `secureConnect`, before anything can close;
-a certificate that still cannot be read is reported as "certificate not read on this scan" under what
-the scan could not check, never as a fact about the site; the header says "HTTP version" and adds
-"TLS 1.3" separately; and an https address that redirects down to http is reported as a critical
-finding naming the hop. 10 new checks cover it (51 total, 0 failed).
-Open before public: rate limit is per-IP in memory (needs a shared store + proxy awareness) and there is
-no auth in front of the endpoint - both are hosting decisions.
+Two causes, both now closed:
+1. The certificate was read off the response socket after the body arrived, and on that host the socket
+   had already closed, so `getPeerCertificate()` returned nothing.
+2. The real reason it kept happening: TLS session reuse. A resumed handshake does not re-send the peer
+   certificate, so every connection after the first to the same host came back with no certificate at
+   all. The first scan of a site was fine, every later one in the same process was not - which is why
+   gov.uk looked healthy while github.io, scanned earlier in that process, did not.
+"Protocol 1.1" was the HTTP version under a label that said only "Protocol", which reads like TLS 1.1.
+Now: TLS sessions are not reused (`maxCachedSessions: 0`), protocol, cipher and certificate are captured
+on `secureConnect`, a certificate that still cannot be read is reported as "certificate not read on this
+scan" under what the scan could not check - never as a fact about the site - the header says "HTTP
+version" and "TLS" separately, an https address that redirects down to http is a critical finding that
+names the hop, and the score prints its own arithmetic (100 minus the deductions equals the total).
+
+## Checked 12 Dec 11:45 - is the score computed per scan?
+Yes. example.com over http 53, github.io 84, gov.uk 94, lapetiteboulange.com 69, drudgereport.com 27.
+On every one: total = 100 - deductions, deductions = sum of finding weights = sum of category
+deductions, and each category is its own 100 minus its own deductions (category scores are not averaged
+into the total, and the report says so). A repeat scan recomputes the same total; a scan interleaved
+between two others does not inherit either number. 6 checks cover it (58 total, 0 failed).
 
 ## Next three things
 1. **Headless render pass** (Playwright/Chromium) behind a flag: real LCP, CLS, contrast, tap targets.

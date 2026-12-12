@@ -264,6 +264,12 @@
     $('counts').innerHTML = SEV.filter(s => r.scores.counts[s]).map(s =>
       '<span class="count">' + sevPill(s) + '<b>' + r.scores.counts[s] + '</b> ' + t('report.issues') + '</span>'
     ).join('') + '<span class="count">' + t('report.penalty') + ': <b>' + r.scores.penalty + '</b></span>';
+    // The total is shown with its own arithmetic, so nobody has to take the number on trust
+    // or read the five category scores as an average that produces it.
+    const mathEl = $('mathLine');
+    if (mathEl) {
+      mathEl.innerHTML = escapeHtml(t('report.math')) + ' <b dir="ltr">100 \u2212 ' + r.scores.penalty + ' = ' + r.scores.overall + '</b>';
+    }
 
     const cats = Object.values(r.scores.categories);
     $('catGrid').innerHTML = cats.map(cat => {
